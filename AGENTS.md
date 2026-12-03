@@ -97,8 +97,18 @@ are no longer nix-packaged; they are pi-managed via `packages` below.
   with `jq '. * $defaults'`, and prints the result on stdout - existing
   content wins on every key the script doesn't declare, so runtime-written
   fields (pi's `defaultProvider`/`packages`, Claude Code's hooks) always
-  survive. Neither script declares `packages` or `extensions`: pi owns its
-  `packages` array and nix-config owns extension registration.
+  survive. The pi script unions three managed third-party extensions into
+  pi's own `packages` array and never removes pi's own entries, so
+  `pi update --extensions` keeps them current. npm specs stay unpinned
+  because pi's updater skips versioned specs; the git-sourced one has no ref
+  so it tracks upstream's default branch. Neither script declares
+  `extensions`.
+- Compaction windows differ on purpose: 400k for Claude (`autoCompactWindow`)
+  and pi's deepseek models (`contextWindow`), while the Codex models stay at
+  272k. Do not "correct" the difference.
+- Never manage `~/.config/git/config`: nix-config sets the git identity, and
+  `gh auth setup-git` owns the credential helper in that file. PR #4 removed
+  the template that overwrote it.
 - Both `dot_claude/symlink_CLAUDE.md.tmpl` and `dot_codex/symlink_AGENTS.md.tmpl`
   point at `~/.pi/agent/AGENTS.md`; a broken symlink there almost always
   means that file went missing or `dot_pi/agent/AGENTS.md` was renamed.
