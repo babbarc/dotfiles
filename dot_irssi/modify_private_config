@@ -1,11 +1,13 @@
 #!/bin/sh
 # Generates ~/.irssi/config for chezmoi (modify_private_ marks the target
-# mode 600 because it can carry NickServ autosendcmd lines). The existing
-# target arrives on stdin; only the two NickServ autosendcmd lines are
-# carried over from it, per chatnet, so the rest of the hand-maintained
-# config cannot drag stale networks or proxy settings back in. Secrets never
-# live in the repo. If the Myanonamouse block has no autosendcmd yet (a fresh
-# machine), fall back to the pass entry trackers/myanonamouse-irc.
+# mode 600 because it can carry NickServ and Insaaf autosendcmd lines). The
+# existing target arrives on stdin; only the per-chatnet autosendcmd lines
+# (Myanonamouse/opentrackers NickServ, DesiTorrents Insaaf) are carried over
+# from it, so the rest of the hand-maintained config cannot drag stale
+# networks or proxy settings back in. Secrets never live in the repo. Fresh
+# machines fall back to pass: trackers/myanonamouse-irc for Myanonamouse, and
+# trackers/desitorrents-irc (username then IRC key) or labelled Username and
+# IRC Key fields in trackers/desitorrents.tv for DesiTorrents.
 set -eu
 
 existing="$(cat)"
@@ -25,28 +27,96 @@ extract_autosendcmd() {
 
 mam_cmd=$(extract_autosendcmd Myanonamouse)
 ot_cmd=$(extract_autosendcmd opentrackers)
+dt_cmd=$(extract_autosendcmd DesiTorrents)
 
-if [ -n "$mam_cmd" ]; then
-  case "$mam_cmd" in
-    *';') : ;;
-    *) mam_cmd="$mam_cmd;" ;;
+ensure_semicolon() {
+  case "$1" in
+    ''|*';') printf '%s' "$1" ;;
+    *) printf '%s;' "$1" ;;
   esac
-fi
-if [ -n "$ot_cmd" ]; then
-  case "$ot_cmd" in
-    *';') : ;;
-    *) ot_cmd="$ot_cmd;" ;;
-  esac
-fi
+}
+
+mam_cmd=$(ensure_semicolon "$mam_cmd")
+ot_cmd=$(ensure_semicolon "$ot_cmd")
+dt_cmd=$(ensure_semicolon "$dt_cmd")
 
 # pass may prompt via pinentry; only try it with a timeout and non-interactive
 # stdin so a locked keyring can never hang chezmoi apply.
-if [ -z "$mam_cmd" ] && command -v pass >/dev/null 2>&1 && command -v timeout >/dev/null 2>&1; then
-  secret=$(timeout 5 pass show trackers/myanonamouse-irc 2>/dev/null </dev/null || true)
+pass_show_limited() {
+  command -v pass >/dev/null 2>&1 || return 0
+  command -v timeout >/dev/null 2>&1 || return 0
+  timeout 5 pass show "$1" 2>/dev/null </dev/null || true
+}
+
+if [ -z "$mam_cmd" ]; then
+  secret=$(pass_show_limited trackers/myanonamouse-irc)
   secret=$(printf '%s\n' "$secret" | head -n 1 | tr -d '\r')
   if [ -n "$secret" ]; then
     escaped=$(printf '%s' "$secret" | sed 's/\\/\\\\/g; s/"/\\"/g')
     mam_cmd="autosendcmd = \"/msg NickServ identify $escaped\";"
+  fi
+fi
+
+# Prints two lines (username, IRC key) only when both are available. For the
+# dedicated -irc entry two unlabelled lines are accepted; for the tracker entry
+# labelled fields are required so a website password is never sent to Insaaf.
+parse_desitorrents_pass() {
+  mode=$1
+  awk -v mode="$mode" '
+    function trim(s) { gsub(/^[ \t\r]+|[ \t\r]+$/, "", s); return s }
+    {
+      line = trim($0)
+      if (line == "" || substr(line, 1, 1) == "#") next
+      low = tolower(line)
+      if (low ~ /^[a-z0-9 _-]+[ \t]*[:=]/) {
+        lbl = low
+        sub(/[ \t]*[:=].*$/, "", lbl)
+        val = line
+        sub(/^[^:=]*[:=][ \t]*/, "", val)
+        val = trim(val)
+        if (lbl ~ /^irc[ _-]?key$/ || lbl == "irc") {
+          if (key == "" && val != "") key = val
+        } else if (lbl ~ /^(user(name)?|login|nick)$/) {
+          if (user == "" && val != "") user = val
+        }
+      } else {
+        n++
+        if (n == 1) l1 = line
+        else if (n == 2) l2 = line
+      }
+    }
+    END {
+      if (mode == "irc" && user == "" && key == "" && n == 2) {
+        user = l1
+        key = l2
+      }
+      if (user != "" && key != "") printf "%s\n%s\n", user, key
+    }
+  '
+}
+
+if [ -z "$dt_cmd" ]; then
+  parsed=""
+  for entry in trackers/desitorrents-irc trackers/desitorrents.tv; do
+    raw=$(pass_show_limited "$entry")
+    [ -n "$raw" ] || continue
+    case "$entry" in
+      trackers/desitorrents-irc) mode=irc ;;
+      *) mode=tv ;;
+    esac
+    parsed=$(printf '%s\n' "$raw" | parse_desitorrents_pass "$mode")
+    [ -n "$parsed" ] && break
+  done
+  if [ -n "$parsed" ]; then
+    dt_user=$(printf '%s\n' "$parsed" | sed -n '1p')
+    dt_key=$(printf '%s\n' "$parsed" | sed -n '2p')
+    # Insaaf's enter command takes two space-separated tokens; reject values
+    # that could inject extra autosendcmd commands or break the config string.
+    case "$dt_user" in *[!A-Za-z0-9._@-]*|'') dt_user="" ;; esac
+    case "$dt_key" in *[!A-Za-z0-9._+=/@:-]*|'') dt_key="" ;; esac
+    if [ -n "$dt_user" ] && [ -n "$dt_key" ]; then
+      dt_cmd="autosendcmd = \"/msg Insaaf enter #chat-dt $dt_user $dt_key\";"
+    fi
   fi
 fi
 
@@ -71,6 +141,14 @@ servers = (
     use_tls = "yes";
     tls_verify = "yes";
     autoconnect = "no";
+  },
+  {
+    address = "irc.desitorrents.tv";
+    chatnet = "DesiTorrents";
+    port = "6697";
+    use_tls = "yes";
+    tls_verify = "yes";
+    autoconnect = "yes";
   },
   {
     address = "irc.libera.chat";
@@ -106,6 +184,14 @@ CONFIG_MID
 if [ -n "$ot_cmd" ]; then
   printf '    %s\n' "$ot_cmd"
 fi
+cat <<'CONFIG_MID2'
+  };
+  DesiTorrents = {
+    type = "IRC";
+CONFIG_MID2
+if [ -n "$dt_cmd" ]; then
+  printf '    %s\n' "$dt_cmd"
+fi
 cat <<'CONFIG_TAIL'
   };
   liberachat = {
@@ -124,6 +210,7 @@ cat <<'CONFIG_TAIL'
 
 channels = (
   { name = "#am-members"; chatnet = "Myanonamouse"; autojoin = "yes"; },
+  { name = "#chat-dt"; chatnet = "DesiTorrents"; autojoin = "yes"; },
   { name = "#libera"; chatnet = "liberachat"; autojoin = "no"; },
   { name = "#irssi"; chatnet = "liberachat"; autojoin = "no"; },
   { name = "#oftc"; chatnet = "OFTC"; autojoin = "no"; },

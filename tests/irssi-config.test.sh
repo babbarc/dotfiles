@@ -1,17 +1,19 @@
 #!/usr/bin/env bash
 # tests/irssi-config.test.sh - behavior tests for the managed irssi setup.
 #
-# Intent (from the user's ask "get my irssi working correctly ... a good
+# Intent (from the user's asks "get my irssi working correctly ... a good
 # theme ... easy to use and elegant and professional looking" and the
-# approved build plan): validate the generated ~/.irssi tree on a scratch
-# chezmoi destination, never the real home.
+# DesiTorrents IRC instructions "ensure we are connected to dt via irssi"):
+# validate the generated ~/.irssi tree on a scratch chezmoi destination, never
+# the real home.
 #
 # Coverage:
-# - dot_irssi/modify_private_config generates a mode-600 config with four
-#   TLS-verified networks, only Myanonamouse auto-connecting, one autojoin,
-#   no stale proxy/CTCP/autodl/window-geometry settings, and preserves the
-#   existing NickServ autosendcmd lines (or falls back to the pass entry);
-# - no literal NickServ secret is committed anywhere in the repository;
+# - dot_irssi/modify_private_config generates a mode-600 config with five
+#   TLS-verified networks, both private trackers auto-connecting, both
+#   tracked channels autojoining, no stale proxy/CTCP/autodl/window-geometry
+#   settings, and preserves the existing NickServ and DesiTorrents Insaaf
+#   autosendcmd lines (or falls back to pass entries);
+# - no literal NickServ or Insaaf secret is committed anywhere in the repository;
 # - dot_irssi/rose-pine-moon.theme defines every abstract in irssi's shipped
 #   default theme;
 # - irssi starts headless against the generated home with --noconnect, loads
@@ -41,6 +43,7 @@ trap irssi_test_cleanup EXIT
 # containing a real credential and are only used inside the test.
 FAKE_MAM_AUTOSEND='autosendcmd = "/msg NickServ identify FAKE-MAM-TOKEN";'
 FAKE_OT_AUTOSEND='autosendcmd = "/msg NickServ IDENTIFY FAKE-OT-TOKEN";'
+FAKE_DT_AUTOSEND='autosendcmd = "/msg Insaaf enter #chat-dt FAKE-DT-USER FAKE-DT-KEY";'
 FAKE_PASS_TOKEN='FAKE-PASS-TOKEN'
 
 irssi_fixture_seed_config() {
@@ -57,6 +60,10 @@ chatnets = {
   opentrackers = {
     type = "IRC";
     $FAKE_OT_AUTOSEND
+  };
+  DesiTorrents = {
+    type = "IRC";
+    $FAKE_DT_AUTOSEND
   };
 };
 EOF
@@ -100,26 +107,35 @@ test_irssi_modify_config_generates_clean_tls_setup() {
   mode=$(stat -c '%a' "$config")
   [ "$mode" = "600" ] || fail "generated ~/.irssi/config mode is $mode, expected 600"
 
-  # Existing NickServ autosendcmd lines survive; no other old chatnet does.
+  # Existing autosendcmd lines survive; no other old chatnet does.
   assert_contains "$(cat "$config")" "$FAKE_MAM_AUTOSEND" "modify_config dropped the Myanonamouse autosendcmd line"
   assert_contains "$(cat "$config")" "$FAKE_OT_AUTOSEND" "modify_config dropped the opentrackers autosendcmd line"
+  assert_contains "$(cat "$config")" "$FAKE_DT_AUTOSEND" "modify_config dropped the DesiTorrents Insaaf autosendcmd line"
   assert_not_contains "$(cat "$config")" "DALnet" "stale DALnet chatnet/server survived"
 
-  # Exactly four TLS-verified servers, all with certificate verification.
-  [ "$(grep -c 'address = "' "$config")" = "4" ] || fail "expected 4 server entries, found $(grep -c 'address = "' "$config")"
-  for addr in irc.myanonamouse.net irc.opentrackers.org irc.libera.chat irc.oftc.net; do
+  # The DesiTorrents Insaaf command sits inside the DesiTorrents chatnet block.
+  assert_contains "$(awk '/^  DesiTorrents = \{/{inb=1} inb {print} inb && /^  \};/{exit}' "$config")" \
+    "$FAKE_DT_AUTOSEND" "Insaaf autosendcmd is not inside the DesiTorrents chatnet"
+
+  # Exactly five TLS-verified servers, all with certificate verification.
+  [ "$(grep -c 'address = "' "$config")" = "5" ] || fail "expected 5 server entries, found $(grep -c 'address = "' "$config")"
+  for addr in irc.myanonamouse.net irc.opentrackers.org irc.desitorrents.tv irc.libera.chat irc.oftc.net; do
     assert_contains "$(cat "$config")" "address = \"$addr\";" "missing server $addr"
   done
-  [ "$(grep -c 'use_tls = "yes"' "$config")" = "4" ] || fail "not every server uses TLS"
-  [ "$(grep -c 'tls_verify = "yes"' "$config")" = "4" ] || fail "not every server verifies TLS certificates"
+  [ "$(grep -c 'use_tls = "yes"' "$config")" = "5" ] || fail "not every server uses TLS"
+  [ "$(grep -c 'tls_verify = "yes"' "$config")" = "5" ] || fail "not every server verifies TLS certificates"
 
-  # Only Myanonamouse auto-connects, and only #am-members autojoins.
-  [ "$(grep -c 'autoconnect = "yes"' "$config")" = "1" ] || fail "expected exactly one autoconnect = yes"
+  # Both private trackers auto-connect; both tracked channels autojoin.
+  [ "$(grep -c 'autoconnect = "yes"' "$config")" = "2" ] || fail "expected two autoconnect = yes servers"
   [ "$(awk '/address = "irc.myanonamouse.net"/{inb=1} inb && /autoconnect = "yes"/{print; exit}' "$config")" != "" ] \
-    || fail "Myanonamouse is not the autoconnect server"
-  [ "$(grep -c 'autojoin = "yes"' "$config")" = "1" ] || fail "expected exactly one autojoin = yes"
+    || fail "Myanonamouse is not an autoconnect server"
+  [ "$(awk '/address = "irc.desitorrents.tv"/{inb=1} inb && /autoconnect = "yes"/{print; exit}' "$config")" != "" ] \
+    || fail "DesiTorrents is not an autoconnect server"
+  [ "$(grep -c 'autojoin = "yes"' "$config")" = "2" ] || fail "expected two autojoin = yes channels"
   assert_contains "$(cat "$config")" 'name = "#am-members"; chatnet = "Myanonamouse"; autojoin = "yes";' \
-    "#am-members is not the autojoin channel"
+    "#am-members is not an autojoin channel"
+  assert_contains "$(cat "$config")" 'name = "#chat-dt"; chatnet = "DesiTorrents"; autojoin = "yes";' \
+    "#chat-dt is not an autojoin channel on DesiTorrents"
 
   # Stale leftovers from the hand-maintained config are gone.
   assert_not_contains "$(cat "$config")" "proxy_address" "stale proxy_address survived"
@@ -145,11 +161,11 @@ test_irssi_modify_config_generates_clean_tls_setup() {
   HOME="$IRSSI_SCRATCH_HOME" chezmoi apply --source "$ROOT" --destination "$dest" --cache "$IRSSI_SCRATCH_CACHE" --no-tty \
     >/dev/null 2>&1 || fail "second chezmoi apply failed for irssi fixture"
   second_out=$(cat "$config")
-  [ "$(printf '%s\n' "$second_out" | grep -c 'autosendcmd =')" = "2" ] || fail "second apply changed the autosendcmd line count"
+  [ "$(printf '%s\n' "$second_out" | grep -c 'autosendcmd =')" = "3" ] || fail "second apply changed the autosendcmd line count"
   [ "$(stat -c '%a' "$config")" = "600" ] || fail "second apply changed config mode away from 600"
   [ "$(compgen -G "$dest/.irssi/config.*" | wc -l)" = "0" ] || fail "unexpected config.* backup created in scratch destination"
 
-  pass "modify_private_config generates a mode-600, four-network TLS config that preserves NickServ autosendcmd lines"
+  pass "modify_private_config generates a mode-600, five-network TLS config that preserves NickServ and Insaaf autosendcmd lines"
 }
 
 test_irssi_pass_fallback_seeds_myanonamouse_autosendcmd() {
@@ -182,7 +198,74 @@ EOF
     "pass fallback did not seed the Myanonamouse autosendcmd line"
   assert_not_contains "$(cat "$config")" "FAKE-OT-TOKEN" "pass fallback should only touch Myanonamouse"
 
+  assert_not_contains "$(cat "$config")" "Insaaf" "pass fallback for Myanonamouse invented DesiTorrents credentials"
+
   pass "modify_private_config falls back to pass show trackers/myanonamouse-irc for Myanonamouse"
+}
+
+test_irssi_pass_fallback_seeds_desitorrents_insaaf() {
+  local scratch_home scratch_dest scratch_cache fakebin config
+  command -v chezmoi >/dev/null 2>&1 || { echo "skip: chezmoi not found for irssi DesiTorrents pass fallback test"; return 0; }
+
+  scratch_home=$(dotfiles_test_tmproot irssi-dtpass-home)
+  scratch_dest=$(dotfiles_test_tmproot irssi-dtpass-dest)
+  scratch_cache=$(dotfiles_test_tmproot irssi-dtpass-cache)
+  fakebin=$(dotfiles_test_tmproot irssi-dtpass-bin)
+  IRSSI_TEST_DIRS+=("$scratch_home" "$scratch_dest" "$scratch_cache" "$fakebin")
+  mkdir -p "$scratch_home/.config/dotfiles" "$scratch_dest" "$scratch_cache" "$fakebin"
+  cp "$ROOT/env.example" "$scratch_home/.config/dotfiles/env"
+  cat > "$fakebin/pass" <<'EOF'
+#!/bin/sh
+[ "$1" = "show" ] && [ "$2" = "trackers/desitorrents-irc" ] || exit 1
+printf '%s\n' 'DT-LOGIN' 'DT-IRC-KEY-123'
+EOF
+  chmod +x "$fakebin/pass"
+
+  PATH="$fakebin:$PATH" HOME="$scratch_home" chezmoi init --source "$ROOT" --destination "$scratch_dest" --cache "$scratch_cache" --no-tty \
+    >/dev/null 2>&1 || fail "chezmoi init failed for DesiTorrents pass fallback fixture"
+  PATH="$fakebin:$PATH" HOME="$scratch_home" chezmoi apply --source "$ROOT" --destination "$scratch_dest" --cache "$scratch_cache" --no-tty \
+    >/dev/null 2>&1 || fail "chezmoi apply failed for DesiTorrents pass fallback fixture"
+
+  config="$scratch_dest/.irssi/config"
+  assert_contains "$(cat "$config")" \
+    'autosendcmd = "/msg Insaaf enter #chat-dt DT-LOGIN DT-IRC-KEY-123";' \
+    "pass fallback did not seed the DesiTorrents Insaaf autosendcmd line"
+  assert_not_contains "$(cat "$config")" "FAKE-MAM-TOKEN" "DesiTorrents fallback should not touch Myanonamouse"
+
+  pass "modify_private_config falls back to the two-line pass entry trackers/desitorrents-irc"
+}
+
+test_irssi_pass_fallback_reads_labelled_desitorrents_fields() {
+  local scratch_home scratch_dest scratch_cache fakebin config
+  command -v chezmoi >/dev/null 2>&1 || { echo "skip: chezmoi not found for irssi labelled DesiTorrents fallback test"; return 0; }
+
+  scratch_home=$(dotfiles_test_tmproot irssi-dttv-home)
+  scratch_dest=$(dotfiles_test_tmproot irssi-dttv-dest)
+  scratch_cache=$(dotfiles_test_tmproot irssi-dttv-cache)
+  fakebin=$(dotfiles_test_tmproot irssi-dttv-bin)
+  IRSSI_TEST_DIRS+=("$scratch_home" "$scratch_dest" "$scratch_cache" "$fakebin")
+  mkdir -p "$scratch_home/.config/dotfiles" "$scratch_dest" "$scratch_cache" "$fakebin"
+  cp "$ROOT/env.example" "$scratch_home/.config/dotfiles/env"
+  cat > "$fakebin/pass" <<'EOF'
+#!/bin/sh
+[ "$1" = "show" ] && [ "$2" = "trackers/desitorrents.tv" ] || exit 1
+printf '%s\n' 'URL: https://desitorrents.tv/' 'Username: TV-LOGIN' 'Password: WEBSITE-PASSWORD-DO-NOT-SEND' 'IRC Key: TV-IRC-KEY-456'
+EOF
+  chmod +x "$fakebin/pass"
+
+  PATH="$fakebin:$PATH" HOME="$scratch_home" chezmoi init --source "$ROOT" --destination "$scratch_dest" --cache "$scratch_cache" --no-tty \
+    >/dev/null 2>&1 || fail "chezmoi init failed for labelled DesiTorrents fallback fixture"
+  PATH="$fakebin:$PATH" HOME="$scratch_home" chezmoi apply --source "$ROOT" --destination "$scratch_dest" --cache "$scratch_cache" --no-tty \
+    >/dev/null 2>&1 || fail "chezmoi apply failed for labelled DesiTorrents fallback fixture"
+
+  config="$scratch_dest/.irssi/config"
+  assert_contains "$(cat "$config")" \
+    'autosendcmd = "/msg Insaaf enter #chat-dt TV-LOGIN TV-IRC-KEY-456";' \
+    "labelled tracker entry did not seed the DesiTorrents Insaaf autosendcmd line"
+  assert_not_contains "$(cat "$config")" "WEBSITE-PASSWORD-DO-NOT-SEND" \
+    "website password leaked into the generated irssi config"
+
+  pass "modify_private_config reads labelled Username and IRC Key fields from trackers/desitorrents.tv"
 }
 
 test_irssi_repo_contains_no_literal_nickserv_secret() {
@@ -199,7 +282,13 @@ test_irssi_repo_contains_no_literal_nickserv_secret() {
     --exclude-dir=.git --exclude-dir=tests "$ROOT" || true)
   [ -z "$hits" ] || fail "a hardcoded NickServ token exists in the repo: $hits"
 
-  pass "no literal NickServ autosendcmd secret is committed in the repository"
+  # Likewise, no literal Insaaf enter username/IRC-key pair may be committed;
+  # documentation placeholders must be shorter than 8 characters or braced.
+  hits=$(grep -rnE '/msg[[:space:]]+Insaaf[[:space:]]+enter[[:space:]]+#chat-dt[[:space:]]+[A-Za-z0-9._@-]{8,}[[:space:]]+[A-Za-z0-9._+=/@:-]{8,}' \
+    --exclude-dir=.git --exclude-dir=tests "$ROOT" || true)
+  [ -z "$hits" ] || fail "a literal Insaaf username/key pair exists in the repo: $hits"
+
+  pass "no literal NickServ or Insaaf autosendcmd secret is committed in the repository"
 }
 
 test_irssi_theme_defines_every_default_abstract() {
@@ -221,7 +310,7 @@ test_irssi_theme_defines_every_default_abstract() {
 }
 
 test_irssi_headless_startup_uses_theme_and_scripts() {
-  local dest output theme_out scripts_out servers_out session socket_conf
+  local dest output theme_out scripts_out servers_out channels_out networks_out session socket_conf
   command -v irssi >/dev/null 2>&1 || { echo "skip: irssi not found for runtime test"; return 0; }
   command -v tmux >/dev/null 2>&1 || { echo "skip: tmux not found for pty runtime test"; return 0; }
   command -v chezmoi >/dev/null 2>&1 || { echo "skip: chezmoi not found for runtime test"; return 0; }
@@ -251,7 +340,7 @@ test_irssi_headless_startup_uses_theme_and_scripts() {
   [ "$ready" = "1" ] || fail "irssi did not reach its startup screen under tmux"
 
   # Let the autorun scripts register their statusbar item before reading the
-  # screen, then query theme, scripts and servers.
+  # screen, then query theme, scripts, servers, channels and networks.
   sleep 0.3
   tmux -L "$session" send-keys -l '/set theme'
   sleep 0.1
@@ -276,10 +365,24 @@ test_irssi_headless_startup_uses_theme_and_scripts() {
   tmux -L "$session" send-keys Enter
   sleep 0.4
   servers_out=$(tmux -L "$session" capture-pane -p -S -400)
-  for addr in irc.myanonamouse.net irc.opentrackers.org irc.libera.chat irc.oftc.net; do
+  for addr in irc.myanonamouse.net irc.opentrackers.org irc.desitorrents.tv irc.libera.chat irc.oftc.net; do
     assert_contains "$servers_out" "$addr" "irssi did not list server $addr"
   done
   assert_contains "$servers_out" "autoconnect" "irssi did not list any autoconnect server"
+
+  tmux -L "$session" send-keys -l '/channel list'
+  sleep 0.1
+  tmux -L "$session" send-keys Enter
+  sleep 0.4
+  channels_out=$(tmux -L "$session" capture-pane -p -S -400)
+  assert_contains "$channels_out" "#chat-dt" "irssi did not list the configured #chat-dt channel"
+
+  tmux -L "$session" send-keys -l '/network list'
+  sleep 0.1
+  tmux -L "$session" send-keys Enter
+  sleep 0.4
+  networks_out=$(tmux -L "$session" capture-pane -p -S -400)
+  assert_contains "$networks_out" "DesiTorrents:" "irssi did not list the DesiTorrents chatnet"
   assert_not_contains "$servers_out" "irc.dal.net" "stale DALnet server appeared in irssi"
   assert_not_contains "$servers_out" "ssl.efnet.org" "stale EFNet server appeared in irssi"
 
@@ -292,11 +395,13 @@ test_irssi_headless_startup_uses_theme_and_scripts() {
   tmux -L "$session" kill-server >/dev/null 2>&1 || true
   IRSSI_TMUX_SESSION=
 
-  pass "irssi starts headless against the generated home with rose-pine-moon, five curated scripts and four TLS servers"
+  pass "irssi starts headless against the generated home with rose-pine-moon, five curated scripts and five TLS servers"
 }
 
 test_irssi_modify_config_generates_clean_tls_setup
 test_irssi_pass_fallback_seeds_myanonamouse_autosendcmd
+test_irssi_pass_fallback_seeds_desitorrents_insaaf
+test_irssi_pass_fallback_reads_labelled_desitorrents_fields
 test_irssi_repo_contains_no_literal_nickserv_secret
 test_irssi_theme_defines_every_default_abstract
 test_irssi_headless_startup_uses_theme_and_scripts
