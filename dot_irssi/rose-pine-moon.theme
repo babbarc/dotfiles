@@ -1,0 +1,152 @@
+# Rose Pine Moon theme for irssi, matching the rose-pine-moon palette in
+# dot_config/wezterm/config/appearance.lua:
+#   base #232136, surface #2a273f, overlay #393552, muted #6e6a86,
+#   subtle #908caa, text #e0def4, iris #c4a7e7, foam #9ccfd8,
+#   rose #ea9a97, gold #f6c177, love #eb6f92, pine #3e8fb0.
+# Every abstract present in irssi 1.4.5's shipped default.theme is defined
+# here so no line falls back to the stock palette.
+#
+# Colour codes follow the terminal's rose-pine-moon ANSI palette:
+#   %k black=overlay  %K bright black=muted
+#   %r/%R love        %g/%G pine
+#   %y/%Y gold        %b/%B foam
+#   %m/%M iris        %c/%C rose
+#   %w/%W text
+
+default_color = "-1";
+info_eol = "false";
+
+replaces = { "[]=" = "%K$*%n"; };
+
+abstracts = {
+  ## generic ##
+
+  # no "-!-" prefix: timestamps already separate event lines cleanly
+  line_start = "";
+  timestamp = "%K$*%n";
+  hilight = "%Y$*%n";
+  error = "%R$*%n";
+  channel = "%m$*%n";
+  nick = "%W$*%n";
+  nickhost = "%K[$*]%n";
+  server = "%m$*%n";
+  comment = "%K[$*]%n";
+  reason = "{comment $*}";
+  mode = "{comment $*}";
+
+  ## channel events ##
+
+  channick_hilight = "%K$*%n";
+  chanhost_hilight = "{nickhost $*}";
+  channick = "%K$*%n";
+  chanhost = "{nickhost $*}";
+  channelhilight = "%K$*%n";
+  ban = "%c$*%n";
+
+  ## messages ##
+
+  msgnick = "%K<%n$0$1-%K>%n %|";
+  ownmsgnick = "{msgnick $0 %m$1-}";
+  ownnick = "%m$*%n";
+  pubmsgnick = "{msgnick $0 %B$1-}";
+  pubnick = "%B$*%n";
+  pubmsgmenick = "{msgnick $0 %Y$1-}";
+  menick = "%Y$*%n";
+  pubmsghinick = "%Y{msgnick $1 $2-}%n";
+  msgchannel = "%K:%m$*%n";
+  privmsg = "[%M$0%K(%K$1-%K)%n] ";
+  ownprivmsg = "[%r$0%K(%R$1-%K)%n] ";
+  ownprivmsgnick = "{msgnick  %m$*}";
+  ownprivnick = "%m$*%n";
+  privmsgnick = "{msgnick  %M$*}";
+
+  ## actions ##
+
+  action_core = "%M* $*%n";
+  action = "{action_core $*} ";
+  ownaction = "{action $*}";
+  ownaction_target = "{action_core $0}%K:%m$1%n ";
+  pvtaction = "{action $*}";
+  pvtaction_query = "{action $*}";
+  pubaction = "{action $*}";
+
+  ## IRC events ##
+
+  whois = "%K$0: $1-%n";
+  ownnotice = "[%m$0%K(%M$1-%K)]%n ";
+  notice = "%K-%M$*%K-%n ";
+  pubnotice_channel = "%K:%m$*";
+  pvtnotice_host = "%K(%m$*%K)";
+  servernotice = "%K!$*%n ";
+  ownctcp = "[%m$0%K(%M$1-%K)] ";
+  ctcp = "%K$*%n";
+  wallop = "%m$*%n: ";
+  wallop_nick = "%m$*";
+  wallop_action = "%M* $*%n ";
+  netsplit = "%R$*%n";
+  netjoin = "%B$*%n";
+
+  names_prefix = "";
+  names_nick = "[%W$0%W$1-] ";
+  names_nick_op = "{names_nick $*}";
+  names_nick_halfop = "{names_nick $*}";
+  names_nick_voice = "{names_nick $*}";
+  names_users = "%K[$*]%n";
+  names_channel = "%m$*%n";
+
+  ## DCC ##
+
+  dcc = "%B$*%n";
+  dccfile = "%W$*%n";
+  dccownmsg = "[%m$0%K($1-%K)%n] ";
+  dccownnick = "%M$*%n";
+  dccownquerynick = "%W$*%n";
+  dccownaction = "{action $*}";
+  dccownaction_target = "{action_core $0}%K:%m$1%n ";
+  dccmsg = "[%B$1-%K(%g$0%K)%n] ";
+  dccquerynick = "%B$*%n";
+  dccaction = "{action $*}";
+
+  ## statusbar ##
+
+  # %0 is the terminal's black background, which rose-pine-moon maps to
+  # overlay #393552; %W is text #e0def4.
+  sb_background = "%0%W";
+  window_border = "%0%W";
+  sb_prompt_bg = "%n";
+  sb_info_bg = "%0";
+  sbstart = "";
+  sbend = "";
+  topicsbstart = "{sbstart $*}";
+  topicsbend = "{sbend $*}";
+  prompt = "$*%n %M>%n ";
+  sb = " $*";
+  sbmode = "(%K+$*%n)";
+  sbaway = " (%KzZzZ%n)";
+  sbservertag = ":%K$0%n";
+  sbnickmode = "$0";
+  sb_act_sep = "%K$*";
+  sb_act_text = "%K$*";
+  sb_act_msg = "%B$*";
+  sb_act_hilight = "%Y$*";
+  sb_act_hilight_color = "$0$1-%n";
+};
+
+# Muted joins, parts, quits and kicks so conversation stands out; the
+# abstracts above supply the colours while %K keeps event text quiet.
+formats = {
+  "fe-common/core" = {
+    join = "%K{channick_hilight $0} {chanhost_hilight $1} has joined {channel $2}%n";
+    part = "%K{channick $0} {chanhost $1} has left {channel $2} {reason $3}%n";
+    quit = "%K{channick $0} {chanhost $1} has quit {reason $2}%n";
+    kick = "%K{channick $0} was kicked from {channel $1} by {nick $2} {reason $3}%n";
+  };
+  "Irssi::Script::adv_windowlist" = {
+    awl_title = "";
+    awl_separator = "  ";
+    awl_display_nokey = "%K$N $H$C$S%n";
+    awl_display_key = "%K$Q $H$C$S%n";
+    awl_display_nokey_active = "%m$N $H$C$S%n";
+    awl_display_key_active = "%m$Q $H$C$S%n";
+  };
+};
