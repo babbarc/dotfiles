@@ -121,9 +121,16 @@ are no longer nix-packaged; they are pi-managed via `packages` below.
 - `dot_irssi/modify_private_config` is the chezmoi modify script for
   `~/.irssi/config` (`modify_private_` gives the target mode 600). It
   replaces the config wholesale on every apply except for the Myanonamouse
-  and opentrackers NickServ `autosendcmd` lines, which it extracts from the
-  existing target on stdin (falling back to `pass show
-  trackers/myanonamouse-irc` for Myanonamouse). Never commit those values.
+  and opentrackers NickServ `autosendcmd` lines and the DesiTorrents Insaaf
+  `autosendcmd` line (`/msg Insaaf enter #chat-dt <username> <irc-key>`),
+  which it extracts from the existing target on stdin. Fresh machines fall
+  back to `pass show trackers/myanonamouse-irc` for Myanonamouse, and for
+  DesiTorrents to two-line `trackers/desitorrents-irc` (username, IRC key) or
+  labelled Username/IRC Key fields in `trackers/desitorrents.tv` (unlabelled
+  tracker fields are ignored, so the website password is never sent). Never
+  commit those values.
+- Myanonamouse and DesiTorrents auto-connect; #am-members and #chat-dt
+  autojoin (irssi joins an autojoin channel on Insaaf's invite by default).
 - irssi 1.4.5 on this host loads a custom theme from
   `~/.irssi/<name>.theme`, not `~/.irssi/themes/`; the managed theme lives
   at `dot_irssi/rose-pine-moon.theme` for that reason. Its abstracts must
