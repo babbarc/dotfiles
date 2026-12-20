@@ -116,8 +116,9 @@ rose-pine-moon theme coverage and headless startup are pinned by
   script does, so the herdr SessionStart hook and every other
   Claude Code-written key survive.
 - **irssi config** - `dot_irssi/modify_private_config` generates
-  `~/.irssi/config` (mode 600) with five TLS-verified networks (Myanonamouse
-  and DesiTorrents auto-connecting, with #am-members and #chat-dt autojoining)
+  `~/.irssi/config` (mode 600) with five TLS-verified networks (Myanonamouse,
+  and DesiTorrents on irc.desitorrents.tv port 7000, auto-connecting, with
+  #am-members and #chat-dt autojoining)
   and carries over only the existing NickServ and DesiTorrents Insaaf
   `autosendcmd` lines, so secrets never enter git; fresh machines fall back to
   `pass` entries (`trackers/myanonamouse-irc`, `trackers/desitorrents-irc`, or

@@ -131,6 +131,8 @@ are no longer nix-packaged; they are pi-managed via `packages` below.
   commit those values.
 - Myanonamouse and DesiTorrents auto-connect; #am-members and #chat-dt
   autojoin (irssi joins an autojoin channel on Insaaf's invite by default).
+  DesiTorrents uses irc.desitorrents.tv port 7000 over TLS (its channel
+  instructions list 7000 and 6697 as TLS-only; 7000 is the primary).
 - irssi 1.4.5 on this host loads a custom theme from
   `~/.irssi/<name>.theme`, not `~/.irssi/themes/`; the managed theme lives
   at `dot_irssi/rose-pine-moon.theme` for that reason. Its abstracts must

@@ -9,7 +9,8 @@
 #
 # Coverage:
 # - dot_irssi/modify_private_config generates a mode-600 config with five
-#   TLS-verified networks, both private trackers auto-connecting, both
+#   TLS-verified networks (DesiTorrents on port 7000 per its channel
+#   instructions), both private trackers auto-connecting, both
 #   tracked channels autojoining, no stale proxy/CTCP/autodl/window-geometry
 #   settings, and preserves the existing NickServ and DesiTorrents Insaaf
 #   autosendcmd lines (or falls back to pass entries);
@@ -131,6 +132,8 @@ test_irssi_modify_config_generates_clean_tls_setup() {
     || fail "Myanonamouse is not an autoconnect server"
   [ "$(awk '/address = "irc.desitorrents.tv"/{inb=1} inb && /autoconnect = "yes"/{print; exit}' "$config")" != "" ] \
     || fail "DesiTorrents is not an autoconnect server"
+  assert_contains "$(awk '/address = "irc.desitorrents.tv"/{inb=1} inb {print} inb && /^  },/{exit}' "$config")" \
+    'port = "7000";' "DesiTorrents server is not configured on port 7000"
   [ "$(grep -c 'autojoin = "yes"' "$config")" = "2" ] || fail "expected two autojoin = yes channels"
   assert_contains "$(cat "$config")" 'name = "#am-members"; chatnet = "Myanonamouse"; autojoin = "yes";' \
     "#am-members is not an autojoin channel"
