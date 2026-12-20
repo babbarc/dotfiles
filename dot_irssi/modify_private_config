@@ -7,7 +7,9 @@
 # networks or proxy settings back in. Secrets never live in the repo. Fresh
 # machines fall back to pass: trackers/myanonamouse-irc for Myanonamouse, and
 # trackers/desitorrents-irc (username then IRC key) or labelled Username and
-# IRC Key fields in trackers/desitorrents.tv for DesiTorrents.
+# IRC Key fields in trackers/desitorrents.tv for DesiTorrents. DesiTorrents
+# serves TLS on port 7000 (6697 is also listed, but 7000 is the one its
+# channel instructions point clients at).
 set -eu
 
 existing="$(cat)"
@@ -145,7 +147,7 @@ servers = (
   {
     address = "irc.desitorrents.tv";
     chatnet = "DesiTorrents";
-    port = "6697";
+    port = "7000";
     use_tls = "yes";
     tls_verify = "yes";
     autoconnect = "yes";
