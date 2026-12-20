@@ -116,6 +116,23 @@ are no longer nix-packaged; they are pi-managed via `packages` below.
   directly, and the create-only seed via a real scratch `chezmoi apply`
   cycle) - extend it, not a fresh ad hoc script, for related changes.
 
+## irssi
+
+- `dot_irssi/modify_private_config` is the chezmoi modify script for
+  `~/.irssi/config` (`modify_private_` gives the target mode 600). It
+  replaces the config wholesale on every apply except for the Myanonamouse
+  and opentrackers NickServ `autosendcmd` lines, which it extracts from the
+  existing target on stdin (falling back to `pass show
+  trackers/myanonamouse-irc` for Myanonamouse). Never commit those values.
+- irssi 1.4.5 on this host loads a custom theme from
+  `~/.irssi/<name>.theme`, not `~/.irssi/themes/`; the managed theme lives
+  at `dot_irssi/rose-pine-moon.theme` for that reason. Its abstracts must
+  cover every key in `/usr/share/irssi/themes/default.theme`, or missing
+  lines fall back to stock colours.
+- `tests/irssi-config.test.sh` pins all of this against a scratch chezmoi
+  destination plus a headless tmux/irssi run; see also
+  `tests/agent-config.test.sh` for the shared scratch-apply pattern.
+
 ## Maintaining this file
 
 Keep this file for knowledge useful to almost every future agent session in this project.

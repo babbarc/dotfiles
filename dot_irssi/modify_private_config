@@ -1,0 +1,336 @@
+#!/bin/sh
+# Generates ~/.irssi/config for chezmoi (modify_private_ marks the target
+# mode 600 because it can carry NickServ autosendcmd lines). The existing
+# target arrives on stdin; only the two NickServ autosendcmd lines are
+# carried over from it, per chatnet, so the rest of the hand-maintained
+# config cannot drag stale networks or proxy settings back in. Secrets never
+# live in the repo. If the Myanonamouse block has no autosendcmd yet (a fresh
+# machine), fall back to the pass entry trackers/myanonamouse-irc.
+set -eu
+
+existing="$(cat)"
+
+extract_autosendcmd() {
+  net=$1
+  printf '%s\n' "$existing" | awk -v net="$net" '
+    $0 ~ "^  " net " = \\{" { inblock = 1; next }
+    inblock && /^  };?/ { inblock = 0 }
+    inblock && /^[[:space:]]*autosendcmd[[:space:]]*=/ {
+      sub(/^[ \t]+/, "")
+      print
+      exit
+    }
+  '
+}
+
+mam_cmd=$(extract_autosendcmd Myanonamouse)
+ot_cmd=$(extract_autosendcmd opentrackers)
+
+if [ -n "$mam_cmd" ]; then
+  case "$mam_cmd" in
+    *';') : ;;
+    *) mam_cmd="$mam_cmd;" ;;
+  esac
+fi
+if [ -n "$ot_cmd" ]; then
+  case "$ot_cmd" in
+    *';') : ;;
+    *) ot_cmd="$ot_cmd;" ;;
+  esac
+fi
+
+# pass may prompt via pinentry; only try it with a timeout and non-interactive
+# stdin so a locked keyring can never hang chezmoi apply.
+if [ -z "$mam_cmd" ] && command -v pass >/dev/null 2>&1 && command -v timeout >/dev/null 2>&1; then
+  secret=$(timeout 5 pass show trackers/myanonamouse-irc 2>/dev/null </dev/null || true)
+  secret=$(printf '%s\n' "$secret" | head -n 1 | tr -d '\r')
+  if [ -n "$secret" ]; then
+    escaped=$(printf '%s' "$secret" | sed 's/\\/\\\\/g; s/"/\\"/g')
+    mam_cmd="autosendcmd = \"/msg NickServ identify $escaped\";"
+  fi
+fi
+
+cat <<'CONFIG_HEAD'
+# Managed by the dotfiles repo (dot_irssi/modify_private_config).
+# Hand edits survive only where the modify script preserves them; NickServ
+# autosendcmd lines are carried over from the existing config on each apply.
+
+servers = (
+  {
+    address = "irc.myanonamouse.net";
+    chatnet = "Myanonamouse";
+    port = "6697";
+    use_tls = "yes";
+    tls_verify = "yes";
+    autoconnect = "yes";
+  },
+  {
+    address = "irc.opentrackers.org";
+    chatnet = "opentrackers";
+    port = "6697";
+    use_tls = "yes";
+    tls_verify = "yes";
+    autoconnect = "no";
+  },
+  {
+    address = "irc.libera.chat";
+    chatnet = "liberachat";
+    port = "6697";
+    use_tls = "yes";
+    tls_verify = "yes";
+    autoconnect = "no";
+  },
+  {
+    address = "irc.oftc.net";
+    chatnet = "OFTC";
+    port = "6697";
+    use_tls = "yes";
+    tls_verify = "yes";
+    autoconnect = "no";
+  }
+);
+
+chatnets = {
+  Myanonamouse = {
+    type = "IRC";
+    usermode = "+cirx";
+CONFIG_HEAD
+if [ -n "$mam_cmd" ]; then
+  printf '    %s\n' "$mam_cmd"
+fi
+cat <<'CONFIG_MID'
+  };
+  opentrackers = {
+    type = "IRC";
+CONFIG_MID
+if [ -n "$ot_cmd" ]; then
+  printf '    %s\n' "$ot_cmd"
+fi
+cat <<'CONFIG_TAIL'
+  };
+  liberachat = {
+    type = "IRC";
+    max_kicks = "1";
+    max_msgs = "4";
+    max_whois = "1";
+  };
+  OFTC = {
+    type = "IRC";
+    max_kicks = "1";
+    max_msgs = "1";
+    max_whois = "1";
+  };
+};
+
+channels = (
+  { name = "#am-members"; chatnet = "Myanonamouse"; autojoin = "yes"; },
+  { name = "#libera"; chatnet = "liberachat"; autojoin = "no"; },
+  { name = "#irssi"; chatnet = "liberachat"; autojoin = "no"; },
+  { name = "#oftc"; chatnet = "OFTC"; autojoin = "no"; },
+);
+
+aliases = {
+  ATAG = "WINDOW SERVER";
+  ADDALLCHANS = "SCRIPT EXEC foreach my \\$channel (Irssi::channels()) { Irssi::command(\"CHANNEL ADD -auto \\$channel->{visible_name} \\$channel->{server}->{tag} \\$channel->{key}\")\\;}";
+  B = "BAN";
+  BACK = "AWAY";
+  BANS = "BAN";
+  BYE = "QUIT";
+  C = "CLEAR";
+  CALC = "EXEC - if command -v bc >/dev/null 2>&1\\; then printf '%s=' '$*'\\; echo '$*' | bc -l\\; else echo bc was not found\\; fi";
+  CHAT = "DCC CHAT";
+  CS = "QUOTE CS";
+  DATE = "TIME";
+  DEHIGHLIGHT = "DEHILIGHT";
+  DESCRIBE = "ACTION";
+  DHL = "DEHILIGHT";
+  EXEMPTLIST = "MODE $C +e";
+  EXIT = "QUIT";
+  GOTO = "SCROLLBACK GOTO";
+  HIGHLIGHT = "HILIGHT";
+  HL = "HILIGHT";
+  HOST = "USERHOST";
+  INVITELIST = "MODE $C +I";
+  J = "JOIN";
+  K = "KICK";
+  KB = "KICKBAN";
+  KN = "KNOCKOUT";
+  LAST = "LASTLOG";
+  LEAVE = "PART";
+  M = "MSG";
+  MS = "QUOTE MS";
+  MUB = "UNBAN *";
+  N = "NAMES";
+  NMSG = "^MSG";
+  NS = "QUOTE NS";
+  OS = "QUOTE OS";
+  P = "PART";
+  Q = "QUERY";
+  RESET = "SET -default";
+  RUN = "SCRIPT LOAD";
+  SAY = "MSG *";
+  SB = "SCROLLBACK";
+  SBAR = "STATUSBAR";
+  SHELP = "QUOTE HELP";
+  SIGNOFF = "QUIT";
+  SV = "MSG * Irssi $J ($V) - https://irssi.org";
+  T = "TOPIC";
+  UB = "UNBAN";
+  UMODE = "MODE $N";
+  UNSET = "SET -clear";
+  W = "WHO";
+  WC = "WINDOW CLOSE";
+  WG = "WINDOW GOTO";
+  WJOIN = "JOIN -window";
+  WI = "WHOIS";
+  WII = "WHOIS $0 $0";
+  WL = "WINDOW LIST";
+  WN = "WINDOW NEW HIDDEN";
+  WQUERY = "QUERY -window";
+  WW = "WHOWAS";
+};
+
+statusbar = {
+  items = {
+    barstart = "{sbstart}";
+    barend = "{sbend}";
+
+    topicbarstart = "{topicsbstart}";
+    topicbarend = "{topicsbend}";
+
+    time = "{sb %K$Z%n}";
+    user = "{sb {sbnickmode $cumode}$N{sbmode $usermode}{sbaway $A}}";
+
+    window = "{sb $winref:$tag/$itemname{sbmode $M}}";
+    window_empty = "{sb $winref{sbservertag $tag}}";
+
+    prompt = "{prompt $N %K@%n {channel $[.20]itemname}}";
+    prompt_empty = "{prompt {channel $winname}}";
+
+    topic = "{sb %K$topic%n}";
+    topic_empty = "{sb %KIrssi v$J - https://irssi.org%n}";
+
+    lag = "{sb %KLag:%n $0-}";
+    act = "{sb %YAct:%n $0-}";
+    more = "%K-- more --%n";
+  };
+
+  default = {
+    window = {
+      disabled = "no";
+      type = "window";
+      placement = "bottom";
+      position = "1";
+      visible = "active";
+
+      items = {
+        barstart = { priority = "100"; };
+        awl_shared = { priority = "10"; };
+        lag = { priority = "-1"; };
+        act = { priority = "10"; alignment = "right"; };
+        user = { priority = "20"; alignment = "right"; };
+        time = { priority = "30"; alignment = "right"; };
+        more = { priority = "-1"; alignment = "right"; };
+        barend = { priority = "100"; alignment = "right"; };
+      };
+    };
+
+    window_inact = {
+      type = "window";
+      placement = "bottom";
+      position = "1";
+      visible = "inactive";
+
+      items = {
+        barstart = { priority = "100"; };
+        window = { };
+        window_empty = { };
+        user = { priority = "20"; alignment = "right"; };
+        time = { priority = "30"; alignment = "right"; };
+        more = { priority = "-1"; alignment = "right"; };
+        barend = { priority = "100"; alignment = "right"; };
+      };
+    };
+
+    prompt = {
+      type = "root";
+      placement = "bottom";
+      position = "100";
+      visible = "always";
+
+      items = {
+        prompt = { priority = "-1"; };
+        prompt_empty = { priority = "-1"; };
+        input = { priority = "10"; };
+      };
+    };
+
+    topic = {
+      type = "root";
+      placement = "top";
+      position = "1";
+      visible = "always";
+
+      items = {
+        topicbarstart = { priority = "100"; };
+        topic = { };
+        topic_empty = { };
+        topicbarend = { priority = "100"; alignment = "right"; };
+      };
+    };
+  };
+};
+
+settings = {
+  core = {
+    real_name = "Krypt";
+    user_name = "kryptonite";
+    nick = "krypt";
+    use_proxy = "no";
+    timestamp_format = "%H:%M";
+  };
+  "fe-text" = {
+    scrollback_lines = "10000";
+    scroll_page_count = "1";
+  };
+  "irc/core" = {
+    usermode = "+ix";
+  };
+  "fe-common/core" = {
+    theme = "rose-pine-moon";
+    timestamps = "yes";
+    timestamp_level = "ALL";
+    beep_msg_level = "HILIGHT";
+    hilight_color = "%Y";
+    hilight_act_color = "%M";
+    completion_auto = "yes";
+    windows_auto_renumber = "yes";
+  };
+  "perl/core/scripts" = {
+    awl_viewer = "no";
+    awl_prefer_name = "yes";
+    awl_shared_sbar = "0<24";
+    awl_block = "15";
+    awl_sbar_maxlength = "yes";
+    awl_sort = "refnum";
+    trackbar_style = "%K";
+  };
+};
+
+keyboard = ( { key = "^R"; id = "command"; data = "history_search "; } );
+
+windows = {
+  1 = { immortal = "yes"; name = "(status)"; level = "ALL"; };
+  2 = {
+    name = "#am-members";
+    items = (
+      {
+        type = "CHANNEL";
+        chat_type = "IRC";
+        name = "#am-members";
+        tag = "Myanonamouse";
+      }
+    );
+  };
+};
+CONFIG_TAIL
