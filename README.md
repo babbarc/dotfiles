@@ -99,11 +99,15 @@ rose-pine-moon theme coverage and headless startup are pinned by
   a handful of managed defaults (theme, hideThinkingBlock, steeringMode,
   followUpMode, images.blockImages, terminal.showImages, quietStartup,
   collapseChangelog) into the existing file on every apply, so fields pi
-  writes at runtime (including its own `packages` array) survive. It
-  deliberately does not manage `packages` or `extensions`: pi owns
-  `packages` itself, and the guide's 3 third-party extensions
-  (`terminal-status-title.js`, Calm, and the theme's companion extension)
-  are installed by the sibling `nix-config` repo, not here.
+  writes at runtime survive. It also adds the guide's three third-party
+  extensions (`pi-web-access`, `pi-extension-codex-fast-mode` and
+  `pi-openai-server-compaction`) to pi's own `packages` array if they are
+  missing, and never removes an entry pi added itself. Pi installs what the
+  array lists, and `pi update --extensions` keeps it current, which is why
+  the managed entries carry no version. To change the set, edit
+  `managed_packages` in that script; an entry dropped there stays on machines
+  that already have it until `pi remove`. The script does not manage
+  `extensions`.
 - **Pi models.json** - `dot_pi/agent/create_models.json` seeds
   `~/.pi/agent/models.json` only if it doesn't already exist (chezmoi's
   create-only attribute), with the deepseek and openai-codex
@@ -292,11 +296,12 @@ authenticated yet, but never blocks or fails on it.
 
 Pi's third-party extensions (per
 [Kun's Pi Agent Config](https://blog.kunchenguid.com/p/kuns-pi-agent-config))
-and npm/git packages are installed by the sibling `nix-config` repo, not a
-bootstrap step here; this repo only carries `dot_pi/agent/`'s own config
-content (settings.json merge, the create-only models.json seed, the theme,
-AGENTS.md, and the `terminal-status-title.js`/Calm extensions already
-shipped as real files - see Notable decisions above).
+need no bootstrap step: this repo's settings.json merge lists them in pi's
+`packages` array (see Notable decisions above), and pi installs them itself
+the next time it starts. The sibling `nix-config` repo installs pi, but none
+of these extensions. `terminal-status-title.js` and Calm are not in that
+array: they are this repo's own files, which chezmoi places directly in
+`~/.pi/agent/extensions/`.
 
 ## Attribution
 
